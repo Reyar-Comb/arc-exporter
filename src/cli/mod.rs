@@ -38,7 +38,10 @@ impl Encoder {
     pub fn label(self) -> &'static str {
         match self {
             Self::Auto => "auto",
+            #[cfg(target_os = "macos")]
             Self::Hardware => "VideoToolbox",
+            #[cfg(not(target_os = "macos"))]
+            Self::Hardware => "Hardware (H.264)",
             Self::X264 => "libx264",
             Self::Hevc => "libx265 (HEVC)",
             Self::Av1 => "SVT-AV1",

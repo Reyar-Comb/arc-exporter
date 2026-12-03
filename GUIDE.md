@@ -103,6 +103,15 @@ tools/package-macos.sh
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
+On Windows, the renderer uses Direct3D 11 (`native/video_win.cpp` and `native/playfield.hlsl`) with the same 4-slot asynchronous readback pipeline, querying `ID3D11VideoDevice` for hardware AV1 decode support and probing `h264_nvenc`, `h264_amf`, `h264_qsv` and `h264_mf` for `--encoder hardware`. Building requires MSVC, LLVM (`LIBCLANG_PATH`) and an FFmpeg 8 shared development build (`FFMPEG_DIR`). Assets are imported from a local Windows Arcade-One folder into `%APPDATA%\arc-exporter\assets`.
+
+```powershell
+$env:FFMPEG_DIR = "C:\path\to\ffmpeg-8-shared"
+$env:LIBCLANG_PATH = "C:\path\to\llvm\bin"
+powershell -ExecutionPolicy Bypass -File tools/package-windows.ps1
+.\dist\arc-exporter.exe import --app "C:\path\to\Arcade-One"
+```
+
 ## Local benchmarks and validation
 
 ### Chart coverage

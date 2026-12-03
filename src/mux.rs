@@ -1,6 +1,6 @@
 use crate::audio::Track;
 use anyhow::{Context, Result};
-use ffmpeg_next::{self as av, Packet, Rational, Rescale, codec, format, media};
+use ffmpeg_next::{self as av, Packet, Rational, Rescale, codec, format};
 use std::path::Path;
 
 fn add_track(
@@ -36,11 +36,12 @@ pub(crate) struct VideoFormat {
     pub rate: Rational,
 }
 
+#[cfg(target_os = "macos")]
 pub(crate) fn from_file(video: &Path, audio: &[Track], path: &Path, frames: usize) -> Result<u64> {
     let mut input = format::input(video)?;
     let source = input
         .streams()
-        .best(media::Type::Video)
+        .best(av::media::Type::Video)
         .context("missing encoded video stream")?;
     let index = source.index();
     let video = VideoFormat {

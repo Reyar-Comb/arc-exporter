@@ -15,13 +15,15 @@ rabex = "0.3.3"
 lewton = { version = "0.10", default-features = false }
 crc32fast = "1"
 memchr = "2"
-libc = "0.2"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 ab_glyph = "0.2"
 tempfile = "3"
 ffmpeg-next = { version = "8", default-features = false, features = ["format", "filter", "software-resampling"] }
 rayon = "1.12.0"
 indicatif = "0.18"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 signal-hook = "0.3.18"
 
 [build-dependencies]

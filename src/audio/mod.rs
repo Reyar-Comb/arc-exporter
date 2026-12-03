@@ -38,12 +38,24 @@ fn custom_sound(dir: &Path, name: &str) -> Result<PathBuf> {
     Ok(dir.join(format!("{stem}.wav")))
 }
 
+fn app_sound(app: &Path, filename: &str) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let win = app.join("Arcade-One_Data/StreamingAssets").join(filename);
+        if win.is_file() {
+            return win;
+        }
+    }
+    app.join("Contents/Resources/Data/StreamingAssets")
+        .join(filename)
+}
+
 fn load_sound(key: &Sound, dir: &Path, app: Option<&Path>) -> Result<Vec<Stereo>> {
     let path = match (key, app) {
         (Sound::Tap, None) => return Ok(pcm_samples(&assets::read("audio", "tap.f32le")?)),
         (Sound::Arc, None) => return Ok(pcm_samples(&assets::read("audio", "arc.f32le")?)),
-        (Sound::Tap, Some(app)) => app.join("Contents/Resources/Data/StreamingAssets/tap.wav"),
-        (Sound::Arc, Some(app)) => app.join("Contents/Resources/Data/StreamingAssets/arc.wav"),
+        (Sound::Tap, Some(app)) => app_sound(app, "tap.wav"),
+        (Sound::Arc, Some(app)) => app_sound(app, "arc.wav"),
         (Sound::Custom(name), _) => custom_sound(dir, name)?,
     };
 

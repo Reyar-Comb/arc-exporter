@@ -12,17 +12,12 @@ pub struct SoftwareEncoder {
 }
 
 impl SoftwareEncoder {
-    pub fn open(
+    fn open_named(
+        name: &str,
         settings: VideoSettings,
-        output: SyncSender<Packet>,
-    ) -> Result<(Self, VideoFormat)> {
-        let hevc = matches!(settings.encoder, Encoder::Hevc);
-        let name = match settings.encoder {
-            Encoder::Hevc => "libx265",
-            Encoder::Av1 => "libsvtav1",
-            Encoder::X264 => "libx264",
-            _ => anyhow::bail!("expected a software encoder"),
-        };
+        b_frames: usize,
+        opts: &[(&str, &str)],
+    ) -> Result<encoder::Video> {
         let codec = encoder::find_by_name(name)
             .with_context(|| format!("FFmpeg does not provide {name}"))?;
         let mut builder = codec::Context::new_with_codec(codec).encoder().video()?;
@@ -35,18 +30,11 @@ impl SoftwareEncoder {
         builder.set_bit_rate(settings.bitrate as usize);
         builder.set_gop(2 * settings.fps as u32);
         if !matches!(settings.encoder, Encoder::Av1) {
-            // Keep the full-quality preset fast. A byte budget benefits from temporal prediction.
-            builder.set_max_b_frames(if hevc {
-                4
-            } else if settings.size_limited {
-                3
-            } else {
-                0
-            });
+            builder.set_max_b_frames(b_frames);
         }
         builder.set_colorspace(av::color::Space::BT709);
         builder.set_color_range(av::color::Range::MPEG);
-        // Match the transfer applied by Metal before the video-range YUV conversion.
+        // Match the transfer applied on the GPU before the video-range YUV conversion.
         unsafe {
             let context = &mut *builder.as_mut_ptr();
             context.color_primaries = av::color::Primaries::BT709.into();
@@ -60,18 +48,71 @@ impl SoftwareEncoder {
         builder.set_flags(codec::flag::Flags::GLOBAL_HEADER);
 
         let mut options = av::Dictionary::new();
-        match settings.encoder {
-            Encoder::Av1 => {
-                options.set("preset", "9");
-                options.set("svtav1-params", "tune=0");
-            }
-            Encoder::Hevc => {
-                options.set("preset", "veryfast");
-                options.set("x265-params", "log-level=error:repeat-headers=0");
-            }
-            _ => options.set("preset", "veryfast"),
+        for &(k, v) in opts {
+            options.set(k, v);
         }
-        let codec = builder.open_as_with(codec, options)?;
+        Ok(builder.open_as_with(codec, options)?)
+    }
+
+    #[cfg(windows)]
+    fn open_windows_hardware(settings: VideoSettings) -> Result<encoder::Video> {
+        let candidates: &[(&str, &[(&str, &str)])] = &[
+            ("h264_nvenc", &[("preset", "p4"), ("rc", "vbr")]),
+            ("h264_amf", &[]),
+            ("h264_qsv", &[]),
+            ("h264_mf", &[]),
+        ];
+        let preferred_b = if settings.size_limited { 3 } else { 0 };
+        let mut last_error = None;
+
+        for &(name, opts) in candidates {
+            match Self::open_named(name, settings, preferred_b, opts) {
+                Ok(codec) => return Ok(codec),
+                Err(e) if preferred_b > 0 => {
+                    if let Ok(codec) = Self::open_named(name, settings, 0, opts) {
+                        return Ok(codec);
+                    }
+                    last_error = Some(e);
+                }
+                Err(e) => last_error = Some(e),
+            }
+        }
+        Err(last_error
+            .unwrap_or_else(|| anyhow::anyhow!("no Windows hardware H.264 encoder available")))
+    }
+
+    pub fn open(
+        settings: VideoSettings,
+        output: SyncSender<Packet>,
+    ) -> Result<(Self, VideoFormat)> {
+        let hevc = matches!(settings.encoder, Encoder::Hevc);
+        let codec = match settings.encoder {
+            Encoder::Hevc => Self::open_named(
+                "libx265",
+                settings,
+                4,
+                &[
+                    ("preset", "veryfast"),
+                    ("x265-params", "log-level=error:repeat-headers=0"),
+                ],
+            )?,
+            Encoder::Av1 => Self::open_named(
+                "libsvtav1",
+                settings,
+                0,
+                &[("preset", "9"), ("svtav1-params", "tune=0")],
+            )?,
+            Encoder::X264 => Self::open_named(
+                "libx264",
+                settings,
+                if settings.size_limited { 3 } else { 0 },
+                &[("preset", "veryfast")],
+            )?,
+            #[cfg(windows)]
+            Encoder::Hardware | Encoder::Auto => Self::open_windows_hardware(settings)?,
+            #[cfg(not(windows))]
+            _ => anyhow::bail!("expected a software encoder"),
+        };
 
         let mut params = codec::Parameters::from(&codec);
         if hevc {

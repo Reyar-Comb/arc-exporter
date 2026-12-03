@@ -4,10 +4,10 @@ mod unity;
 
 use crate::assets;
 use anyhow::{Context, Result, ensure};
+#[cfg(target_os = "macos")]
+use std::{ffi::CString, os::unix::ffi::OsStrExt};
 use std::{
-    ffi::CString,
     fs,
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
 
@@ -16,22 +16,53 @@ const MARKER: &str = ".arc-exporter-pack-v1";
 #[derive(clap::Args)]
 pub(crate) struct Import {
     /// Path to the installed Arcade-One application
-    #[arg(long, default_value = "/Applications/Arcade-One.app")]
+    #[cfg_attr(
+        target_os = "macos",
+        arg(long, default_value = "/Applications/Arcade-One.app")
+    )]
+    #[cfg_attr(windows, arg(long))]
     app: PathBuf,
 
-    /// Asset directory (defaults to ARC_EXPORTER_ASSETS or the user's Application Support folder)
+    /// Asset directory (defaults to ARC_EXPORTER_ASSETS or the user's app data folder)
     #[arg(short, long)]
     output: Option<PathBuf>,
 }
 
-impl Import {
-    pub fn run(self) -> Result<()> {
-        let data = self.app.join("Contents/Resources/Data");
+fn resolve_bundle(app: &Path) -> Result<(PathBuf, PathBuf)> {
+    #[cfg(target_os = "macos")]
+    {
+        let data = app.join("Contents/Resources/Data");
         ensure!(
             data.join("data.unity3d").is_file(),
             "Arcade-One data missing at {}. Set --app to your Arcade-One.app.",
-            self.app.display()
+            app.display()
         );
+        Ok((data, app.join("Contents/Frameworks/UnityPlayer.dylib")))
+    }
+    #[cfg(windows)]
+    {
+        for (data, player) in [
+            (app.join("Arcade-One_Data"), app.join("UnityPlayer.dll")),
+            (app.join("Arcade_Data"), app.join("UnityPlayer.dll")),
+            (
+                app.to_path_buf(),
+                app.parent().unwrap_or(app).join("UnityPlayer.dll"),
+            ),
+        ] {
+            if data.join("data.unity3d").is_file() {
+                return Ok((data, player));
+            }
+        }
+        anyhow::bail!(
+            "Arcade-One data missing at {}. Set --app to your Arcade-One directory.",
+            app.display()
+        )
+    }
+}
+
+impl Import {
+    pub fn run(self) -> Result<()> {
+        let (data, player) = resolve_bundle(&self.app)?;
         let output = std::path::absolute(match self.output {
             Some(path) => path,
             None => assets::directory()?,
@@ -49,7 +80,6 @@ impl Import {
         }
 
         let cues = unity::extract(&data, &pack)?;
-        let player = self.app.join("Contents/Frameworks/UnityPlayer.dylib");
         sound::import(&data, &player, cues, &pack.join("audio"))?;
         crate::cancel::check()?;
         fs::File::create(pack.join(MARKER))?;
@@ -81,6 +111,7 @@ fn check_contents(installed: &Path, replacement: &Path) -> Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
 fn publish(pack: &Path, output: &Path, parent: &Path) -> Result<()> {
     let lock = fs::File::open(parent)?;
     lock.lock()?;
@@ -111,5 +142,45 @@ fn publish(pack: &Path, output: &Path, parent: &Path) -> Result<()> {
         }
         return Ok(());
     }
+    Ok(fs::rename(pack, output)?)
+}
+
+#[cfg(windows)]
+fn publish(pack: &Path, output: &Path, parent: &Path) -> Result<()> {
+    let lock_path = parent.join(".arc-import.lock");
+    let lock = fs::File::create(&lock_path)?;
+    lock.lock()?;
+
+    let metadata = match output.symlink_metadata() {
+        Ok(metadata) => metadata,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(fs::rename(pack, output)?),
+        Err(e) => return Err(e.into()),
+    };
+
+    ensure!(
+        metadata.is_dir(),
+        "{} must be a directory",
+        output.display()
+    );
+    if fs::read_dir(output)?.next().transpose()?.is_some() {
+        ensure!(
+            output.join(MARKER).is_file(),
+            "{} contains other files. Choose an empty --output directory.",
+            output.display()
+        );
+        check_contents(output, pack)?;
+        let backup = parent.join(format!(".arc-assets-old-{}", std::process::id()));
+        if backup.exists() {
+            fs::remove_dir_all(&backup)?;
+        }
+        fs::rename(output, &backup)?;
+        if let Err(err) = fs::rename(pack, output) {
+            let _ = fs::rename(&backup, output);
+            return Err(err.into());
+        }
+        let _ = fs::remove_dir_all(&backup);
+        return Ok(());
+    }
+    fs::remove_dir(output)?;
     Ok(fs::rename(pack, output)?)
 }

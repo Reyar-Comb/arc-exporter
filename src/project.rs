@@ -60,6 +60,12 @@ impl Project {
             .input
             .canonicalize()
             .with_context(|| format!("opening {}", args.input.display()))?;
+        #[cfg(windows)]
+        let input = input
+            .to_str()
+            .and_then(|s| s.strip_prefix(r"\\?\"))
+            .filter(|s| !s.starts_with(r"UNC\"))
+            .map_or_else(|| input.clone(), PathBuf::from);
 
         let dir = if input.is_dir() {
             input.as_path()
@@ -163,15 +169,17 @@ pub fn preferences() -> &'static Value {
     static PREFS: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
 
     PREFS.get_or_init(|| {
-        std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .and_then(|home| {
-                json(&home.join(
-                    "Library/Application Support/org.yyyr.adeone/Arcade_Data/Preferences.json",
-                ))
-                .ok()
-            })
-            .unwrap_or(Value::Null)
+        #[cfg(target_os = "macos")]
+        let path = std::env::var_os("HOME").map(|home| {
+            PathBuf::from(home)
+                .join("Library/Application Support/org.yyyr.adeone/Arcade_Data/Preferences.json")
+        });
+        #[cfg(windows)]
+        let path = std::env::var_os("USERPROFILE").map(|profile| {
+            PathBuf::from(profile)
+                .join(r"AppData\LocalLow\yyyr\Arcade-One\Arcade_Data\Preferences.json")
+        });
+        path.and_then(|p| json(&p).ok()).unwrap_or(Value::Null)
     })
 }
 

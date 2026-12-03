@@ -1,17 +1,19 @@
 use super::{Clip, Playback};
+#[cfg(target_os = "macos")]
+use crate::cli::Encoder;
 use crate::{
     audio::Track,
-    cancel,
-    cli::Encoder,
-    mux,
+    cancel, mux,
     video::{SoftwareEncoder, Video},
 };
-use anyhow::{Context, Result};
+#[cfg(target_os = "macos")]
+use anyhow::Context;
+use anyhow::Result;
 use indicatif::ProgressBar;
 use std::{path::Path, sync::mpsc, thread};
 
 impl Playback<'_> {
-    /// The render thread owns Metal. Audio preparation and muxing share the caller,
+    /// The render thread owns the GPU context. Audio preparation and muxing share the caller,
     /// so a bounded packet queue also works with a single Rayon worker.
     pub(super) fn movie<A: AsRef<[Track]>>(
         &self,
@@ -21,6 +23,7 @@ impl Playback<'_> {
         audio: impl FnOnce() -> Result<A>,
     ) -> Result<u64> {
         cancel::check()?;
+        #[cfg(target_os = "macos")]
         if matches!(self.settings.encoder, Encoder::Hardware | Encoder::Auto) {
             return self.hardware_movie(clip, path, progress, audio);
         }
@@ -58,6 +61,7 @@ impl Playback<'_> {
         })
     }
 
+    #[cfg(target_os = "macos")]
     fn hardware_movie<A: AsRef<[Track]>>(
         &self,
         clip: &Clip,

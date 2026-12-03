@@ -17,9 +17,37 @@ impl std::fmt::Display for Cancelled {
 }
 impl std::error::Error for Cancelled {}
 
+#[cfg(unix)]
 pub fn listen() -> Result<()> {
     let flag = INTERRUPTED.get_or_init(Default::default);
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(flag))?;
+    Ok(())
+}
+
+#[cfg(windows)]
+pub fn listen() -> Result<()> {
+    unsafe extern "system" {
+        fn SetConsoleCtrlHandler(
+            handler: Option<unsafe extern "system" fn(u32) -> i32>,
+            add: i32,
+        ) -> i32;
+    }
+
+    unsafe extern "system" fn handler(ctrl_type: u32) -> i32 {
+        if ctrl_type == 0 || ctrl_type == 1 {
+            if let Some(flag) = INTERRUPTED.get() {
+                flag.store(true, Ordering::Relaxed);
+            }
+            return 1;
+        }
+        0
+    }
+
+    INTERRUPTED.get_or_init(Default::default);
+    anyhow::ensure!(
+        unsafe { SetConsoleCtrlHandler(Some(handler), 1) } != 0,
+        "failed to register console Ctrl-C handler"
+    );
     Ok(())
 }
 
