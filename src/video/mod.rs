@@ -74,7 +74,7 @@ struct SceneAssets {
 
 impl From<&Skin> for SceneAssets {
     fn from(skin: &Skin) -> Self {
-        let shader = include_bytes!("../native/playfield.metal");
+        let shader = include_bytes!("../../native/playfield.metal");
         Self {
             atlas: (&skin.pixels).into(),
             track: (&skin.track).into(),

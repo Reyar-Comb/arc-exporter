@@ -6,8 +6,9 @@ mod original;
 use crate::assets;
 use crate::chart::{Chart, Sound};
 use anyhow::{Result, ensure};
-pub(crate) use decode::duration;
+pub(crate) use decode::{duration, read};
 pub(crate) use encode::Track;
+pub(crate) use filter::AudioFilter;
 use rayon::prelude::*;
 use std::{
     collections::{HashMap, HashSet},

@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use ffmpeg_next::{self as av, filter, frame};
 
 /// Returning EAGAIN is normal between input packets.
-pub(super) struct AudioFilter(filter::Graph);
+pub(crate) struct AudioFilter(filter::Graph);
 
 pub(super) fn received(result: Result<(), av::Error>) -> Result<bool> {
     match result {
