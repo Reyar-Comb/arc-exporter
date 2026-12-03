@@ -50,10 +50,6 @@ install_exporter() (
 
     bin_dir=${ARC_EXPORTER_BIN_DIR:-"$HOME/.local/bin"}
     mkdir -p "$bin_dir"
-    docs="${XDG_DATA_HOME:-$HOME/.local/share}/arc-exporter"
-    mkdir -p "$docs"
-    cp -R "$tmp/license" "$docs/"
-
     for name in arc-exporter arc-exporter-import; do
         staged=$(mktemp "$bin_dir/.arc-install.XXXXXXXX")
         install -m 755 "$tmp/$name" "$staged"

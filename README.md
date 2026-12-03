@@ -21,7 +21,7 @@ Installation
 curl -fsSL https://github.com/YinMo19/arc-exporter/releases/latest/download/install.sh | sh
 ```
 
-The installer imports fonts, textures and sounds from your local [Arcade-One](https://a1.yyyr.org/) installation. If the app is outside `/Applications`, run `arc-exporter-import --app "/path/to/Arcade-One.app"` once (`brew install uv` if needed).
+The installer imports fonts, textures and sounds from `/Applications/Arcade-One.app`. If you keep [Arcade-One](https://a1.yyyr.org/) elsewhere, run `arc-exporter-import --app "/path/to/Arcade-One.app"`. For a manual install, run `./arc-exporter-import` from the extracted archive (`brew install uv` if needed). The exporter then reads `~/Library/Application Support/arc-exporter/assets` on each run.
 
 How to use
 ---

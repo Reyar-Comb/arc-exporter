@@ -35,11 +35,6 @@ mv -f "$staged" dist/arc-exporter
 [ "${1:-}" = --archive ] || exit 0
 
 archive="arc-exporter-macos-$(uname -m).tar.gz"
-bundle=$(mktemp -d "${TMPDIR:-/tmp}/arc-package.XXXXXXXX")
-trap 'rm -f "$staged"; rm -rf "$bundle"' EXIT
-mkdir "$bundle/license"
-cp dist/arc-exporter tools/arc-exporter-import "$bundle/"
-cp license/*.txt "$bundle/license/"
-python3 license/collect.py "$bundle/license/dependencies.txt"
-COPYFILE_DISABLE=1 tar -czf "dist/$archive" -C "$bundle" arc-exporter arc-exporter-import license
+cp tools/arc-exporter-import dist/
+COPYFILE_DISABLE=1 tar -czf "dist/$archive" -C dist arc-exporter arc-exporter-import
 (cd dist && shasum -a 256 "$archive" > "$archive.sha256")
