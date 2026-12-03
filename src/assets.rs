@@ -3,7 +3,7 @@ use ab_glyph::FontArc;
 use anyhow::{Context, Result, ensure};
 use std::{env, fs, path::PathBuf};
 
-fn directory() -> Result<PathBuf> {
+pub(crate) fn directory() -> Result<PathBuf> {
     if let Some(root) = env::var_os("ARC_EXPORTER_ASSETS").filter(|v| !v.is_empty()) {
         return Ok(PathBuf::from(root));
     }
@@ -20,7 +20,7 @@ pub fn read(group: &str, name: &str) -> Result<Vec<u8>> {
     let path = directory()?.join(group).join(name);
     fs::read(&path).with_context(|| {
         format!(
-            "reading {} (run arc-exporter-import to import the Arcade-One assets)",
+            "reading {} (run arc-exporter import to import the Arcade-One assets)",
             path.display()
         )
     })

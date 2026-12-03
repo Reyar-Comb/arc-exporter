@@ -1,10 +1,4 @@
-#!/usr/bin/env -S uv run --script
-# /// script
-# requires-python = ">=3.10,<3.14"
-# dependencies = ["UnityPy==1.25.4"]
-# ///
 """Import arc-exporter's graphics, fonts and audio from a local Arcade-One.app."""
-import argparse
 import ctypes
 import fcntl
 import os
@@ -35,7 +29,6 @@ FONTS = {
 }
 CUES = {"song_confirm", "shutter_open"}
 MARKER = ".arc-exporter-pack-v1"
-DEFAULT_OUTPUT = Path.home() / "Library/Application Support/arc-exporter/assets"
 
 
 def copy_scene_textures(streaming, dest):
@@ -136,21 +129,15 @@ def publish(pack, output):
         os.close(fd)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--app", type=Path, default=Path("/Applications/Arcade-One.app"))
-    parser.add_argument("--output", type=Path, default=os.environ.get("ARC_EXPORTER_ASSETS") or DEFAULT_OUTPUT)
-    args = parser.parse_args()
-    data = args.app.expanduser() / "Contents/Resources/Data"
-    if not (data / "data.unity3d").is_file():
-        parser.exit(1, f"Arcade-One data missing at {data}. Set --app to your Arcade-One.app.\n")
+def main(app, output):
+    data = app / "Contents/Resources/Data"
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         ffmpeg = next((p for root in ("/opt/homebrew", "/usr/local")
                        if (p := Path(root) / "opt/ffmpeg@8/bin/ffmpeg").is_file()), None)
     if not ffmpeg:
-        parser.exit(1, "The importer needs the ffmpeg command. Install it with brew install ffmpeg@8.\n")
-    output = args.output.expanduser().absolute()
+        raise ValueError("The importer needs the ffmpeg command. Install it with brew install ffmpeg@8.")
+    output = output.expanduser().absolute()
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".arc-import-", dir=output.parent) as tmp:
         scratch = Path(tmp)
@@ -166,6 +153,6 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        main(Path(sys.argv[1]), Path(sys.argv[2]))
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         sys.exit(f"Import failed: {error}")

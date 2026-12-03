@@ -54,8 +54,11 @@ pub enum Transfer {
 
 /// Render an Arcade-One chart as an MP4 video or a single PNG.
 #[derive(Parser)]
-#[command(version)]
+#[command(version, args_conflicts_with_subcommands = true)]
 pub(crate) struct Args {
+    #[command(subcommand)]
+    pub command: Option<Command>,
+
     /// Song directory or a specific AFF
     #[arg(default_value = ".")]
     pub input: PathBuf,
@@ -136,6 +139,12 @@ pub(crate) struct Args {
     /// Replace an existing output only after the new file is complete
     #[arg(long)]
     pub force: bool,
+}
+
+#[derive(clap::Subcommand)]
+pub(crate) enum Command {
+    /// Import graphics, fonts and sound effects from a local Arcade-One.app
+    Import(crate::import::Import),
 }
 
 fn output_size(width: Option<i32>, height: Option<i32>, preset: (i32, i32)) -> (i32, i32) {

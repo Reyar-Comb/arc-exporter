@@ -1,6 +1,6 @@
 [package]
 name = "arc-exporter"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 exclude = ["/assets/", "/dist/", "/target/"]
 license = "GPL-2.0-or-later"

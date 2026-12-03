@@ -50,12 +50,10 @@ install_exporter() (
 
     bin_dir=${ARC_EXPORTER_BIN_DIR:-"$HOME/.local/bin"}
     mkdir -p "$bin_dir"
-    for name in arc-exporter arc-exporter-import; do
-        staged=$(mktemp "$bin_dir/.arc-install.XXXXXXXX")
-        install -m 755 "$tmp/$name" "$staged"
-        mv -f "$staged" "$bin_dir/$name"
-        staged=
-    done
+    staged=$(mktemp "$bin_dir/.arc-install.XXXXXXXX")
+    install -m 755 "$tmp/arc-exporter" "$staged"
+    mv -f "$staged" "$bin_dir/arc-exporter"
+    staged=
     printf 'Installed %s at %s/arc-exporter\n' "$(cat "$tmp/version")" "$bin_dir"
     case ":$PATH:" in
         *":$bin_dir:"*) ;;
@@ -66,18 +64,9 @@ install_exporter() (
     if [ -f "$assets/.arc-exporter-pack-v1" ]; then
         printf 'Using imported assets at %s\n' "$assets"
     elif [ -d "$app" ]; then
-        uv_cmd=$(command -v uv || true)
-        if [ -z "$uv_cmd" ]; then
-            if [ -z "$brew_cmd" ]; then
-                echo "Install uv, then run arc-exporter-import --app \"$app\"." >&2
-                exit 1
-            fi
-            "$brew_cmd" install uv
-            uv_cmd=$("$brew_cmd" --prefix uv)/bin/uv
-        fi
-        "$uv_cmd" run --script "$bin_dir/arc-exporter-import" --app "$app" --output "$assets"
+        "$bin_dir/arc-exporter" import --app "$app" --output "$assets"
     else
-        echo 'To import assets, install uv (brew install uv) and run arc-exporter-import --app "/path/to/Arcade-One.app".'
+        echo 'To import assets, run arc-exporter import --app "/path/to/Arcade-One.app".'
     fi
 )
 

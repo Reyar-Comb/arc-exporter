@@ -21,7 +21,7 @@ Installation
 curl -fsSL https://github.com/YinMo19/arc-exporter/releases/latest/download/install.sh | sh
 ```
 
-The installer imports fonts, textures and sounds from `/Applications/Arcade-One.app`. If you keep [Arcade-One](https://a1.yyyr.org/) elsewhere, run `arc-exporter-import --app "/path/to/Arcade-One.app"`. For a manual install, run `./arc-exporter-import` from the extracted archive (`brew install uv` if needed). The exporter then reads `~/Library/Application Support/arc-exporter/assets` on each run.
+The installer imports fonts, textures and sounds from `/Applications/Arcade-One.app`. If you keep [Arcade-One](https://a1.yyyr.org/) elsewhere, run `arc-exporter import --app "/path/to/Arcade-One.app"`. For a manual install, run `./arc-exporter import` from the extracted archive. The exporter then reads `~/Library/Application Support/arc-exporter/assets` on each run.
 
 How to use
 ---
@@ -32,6 +32,11 @@ The help message is pretty self-explanatory and there is no need to introduce it
 Render an Arcade-One chart as an MP4 video or a single PNG
 
 Usage: arc-exporter [OPTIONS] [INPUT]
+       arc-exporter <COMMAND>
+
+Commands:
+  import  Import graphics, fonts and sound effects from a local Arcade-One.app
+  help    Print this message or the help of the given subcommand(s)
 
 Arguments:
   [INPUT]  Song directory or a specific AFF [default: .]

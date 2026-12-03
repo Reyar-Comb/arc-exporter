@@ -13,7 +13,8 @@ cargo build --release --locked
 mkdir -p dist
 staged=$(mktemp dist/.arc-exporter.XXXXXXXX)
 trap 'rm -f "$staged"' EXIT
-cp target/release/arc-exporter "$staged"
+build_dir="${CARGO_TARGET_DIR:-target}${CARGO_BUILD_TARGET:+/$CARGO_BUILD_TARGET}"
+cp "$build_dir/release/arc-exporter" "$staged"
 chmod 755 "$staged"
 
 otool -L "$staged" | awk '$1 ~ /\/lib(avcodec|avfilter|avformat|avutil|swresample|swscale)\.[0-9]+\.dylib$/ {print $1}' |
@@ -21,9 +22,11 @@ otool -L "$staged" | awk '$1 ~ /\/lib(avcodec|avfilter|avformat|avutil|swresampl
         install_name_tool -change "$library" "@rpath/${library##*/}" "$staged"
     done
 
-case "$(uname -m)" in
+arch=$(lipo -archs "$staged")
+case "$arch" in
     arm64) prefix=/opt/homebrew ;;
-    *) prefix=/usr/local ;;
+    x86_64) prefix=/usr/local ;;
+    *) echo "Unsupported macOS architecture: $arch" >&2; exit 1 ;;
 esac
 install_name_tool -add_rpath "$prefix/opt/ffmpeg@8/lib" \
     -add_rpath "$prefix/opt/ffmpeg/lib" -add_rpath '@executable_path/../lib' "$staged"
@@ -34,7 +37,6 @@ mv -f "$staged" dist/arc-exporter
 
 [ "${1:-}" = --archive ] || exit 0
 
-archive="arc-exporter-macos-$(uname -m).tar.gz"
-cp tools/arc-exporter-import dist/
-COPYFILE_DISABLE=1 tar -czf "dist/$archive" -C dist arc-exporter arc-exporter-import
+archive="arc-exporter-macos-$arch.tar.gz"
+COPYFILE_DISABLE=1 tar -czf "dist/$archive" -C dist arc-exporter
 (cd dist && shasum -a 256 "$archive" > "$archive.sha256")

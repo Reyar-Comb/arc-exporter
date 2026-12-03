@@ -4,17 +4,17 @@ After saving a chart in Arcade-One, use this macOS CLI to export it as an MP4 or
 
 ## Usage
 
-GitHub Releases provides native Apple Silicon and Intel builds. The installer verifies the archive checksum and uses Homebrew to install FFmpeg 8 if the shared libraries are missing. Set `ARC_EXPORTER_BIN_DIR` to choose the install directory. Local builds produce `dist/arc-exporter`. It requires the FFmpeg 8 dynamic libraries and uses the Metal and AVFoundation frameworks included with macOS. The installer uses uv to run a one-time import from `/Applications/Arcade-One.app`. To choose another app during installation, set `ARC_EXPORTER_ONE_APP`. [Homebrew FFmpeg 8](https://formulae.brew.sh/formula/ffmpeg@8)
+GitHub Releases provides native Apple Silicon and Intel builds. The installer verifies the archive checksum and uses Homebrew to install FFmpeg 8 if the shared libraries are missing. Set `ARC_EXPORTER_BIN_DIR` to choose the install directory. Local builds produce `dist/arc-exporter`. It requires the FFmpeg 8 dynamic libraries and uses the Metal and AVFoundation frameworks included with macOS. The installer runs `arc-exporter import` once from `/Applications/Arcade-One.app`. To choose another app during installation, set `ARC_EXPORTER_ONE_APP`. [Homebrew FFmpeg 8](https://formulae.brew.sh/formula/ffmpeg@8)
 
 ```sh
 # From the source checkout
-brew install ffmpeg@8 uv
+brew install ffmpeg@8
 tools/package-macos.sh
-tools/arc-exporter-import --app "/Applications/Arcade-One.app"
+dist/arc-exporter import --app "/Applications/Arcade-One.app"
 dist/arc-exporter /path/to/song
 ```
 
-The importer reads the app bundle and writes the asset pack to `~/Library/Application Support/arc-exporter/assets`. Exports then read those files locally. To use another location, set `ARC_EXPORTER_ASSETS` for both import and export. For example, run `export ARC_EXPORTER_ASSETS="$PWD/assets"` in the source checkout before importing. The repository ignores this directory. To refresh the pack after updating One, rerun the importer.
+The import command uses uv to fetch UnityPy on first use and installs uv through Homebrew if needed. It reads the app bundle and writes the asset pack to `~/Library/Application Support/arc-exporter/assets`. Exports then read those files locally. To use another location, set `ARC_EXPORTER_ASSETS` for both import and export. For example, run `export ARC_EXPORTER_ASSETS="$PWD/assets"` in the source checkout before importing. The repository ignores this directory. To refresh the pack after updating One, rerun the importer.
 
 By default, each export gets the next available filename in the song directory, starting with `Rendering/arc-exp-v1.mp4`, then `arc-exp-v2.mp4`. The terminal shows the number of frames completed, the rendering speed and the estimated time remaining. When you specify an output with `-o`, add `--force` to replace an existing file once the new MP4 has finished muxing. A full export includes the opening animation. The music starts at 8 seconds, and the picture stays on screen for 4.2 seconds after the song ends.
 

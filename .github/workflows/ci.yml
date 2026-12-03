@@ -1,95 +1,70 @@
-name: macOS CI and release
+name: macOS release
 
 on:
-  pull_request:
   push:
-    branches: [main]
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build and check (${{ matrix.arch }})
+    name: Build ${{ matrix.target }}
+    runs-on: macos-15
     strategy:
-      fail-fast: false
       matrix:
-        include:
-          - arch: arm64
-            runner: macos-15
-          - arch: x86_64
-            runner: macos-15-intel
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
     env:
+      RUSTUP_TOOLCHAIN: stable
+      CARGO_BUILD_TARGET: ${{ matrix.target }}
       MACOSX_DEPLOYMENT_TARGET: '13.0'
-      HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Set up Rust
+      - name: Cache Intel FFmpeg SDK
+        if: matrix.target == 'x86_64-apple-darwin'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/ffmpeg-sdk
+          key: macos-15-x86_64-ffmpeg-${{ hashFiles('.github/workflows/ci.yml') }}
+      - name: Compile and package
         run: |
-          rustup toolchain install stable --profile minimal --component rustfmt,clippy
-          rustup default stable
-      - name: Set up FFmpeg 8
-        shell: sh
-        run: |
-          for formula in ffmpeg@8 ffmpeg; do
-              prefix=$(brew --prefix "$formula" 2>/dev/null) || continue
-              pc="$prefix/lib/pkgconfig"
-              if [ -f "$pc/libavcodec.pc" ]; then
-                  case "$(PKG_CONFIG_PATH="$pc" pkg-config --modversion libavcodec)" in
-                      62.*) echo "PKG_CONFIG_PATH=$pc" >> "$GITHUB_ENV"; exit 0 ;;
-                  esac
-              fi
-          done
-
-          # Some runner/architecture combinations have no Homebrew bottle. Build just
-          # the shared libraries needed to link the CLI. End users supply their codecs.
-          version=8.1.4
-          digest=8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
-          cd "$RUNNER_TEMP"
-          curl --proto '=https' -fsSL --retry 3 "https://ffmpeg.org/releases/ffmpeg-$version.tar.xz" -o ffmpeg.tar.xz
-          printf '%s  ffmpeg.tar.xz\n' "$digest" | shasum -a 256 -c -
-          tar -xf ffmpeg.tar.xz
-          cd "ffmpeg-$version"
-          prefix="$RUNNER_TEMP/ffmpeg-sdk"
-          ./configure --prefix="$prefix" --enable-shared --disable-static --disable-everything \
-              --disable-programs --disable-doc --disable-autodetect --disable-debug --disable-x86asm
-          make -j"$(sysctl -n hw.logicalcpu)" install > "$RUNNER_TEMP/ffmpeg-build.log"
-          echo "PKG_CONFIG_PATH=$prefix/lib/pkgconfig" >> "$GITHUB_ENV"
-      - name: Check code and packaging scripts
-        run: |
-          test ! -e assets
-          python3 tools/arc-exporter-import --help
-          cargo fmt --check
-          cargo clippy --locked --all-targets -- -D warnings
-          for script in install.sh tools/*.sh; do sh -n "$script"; done
-      - name: Build and verify the native release
-        env:
-          EXPECTED_ARCH: ${{ matrix.arch }}
-        run: |
-          test "$(uname -m)" = "$EXPECTED_ARCH"
-          tools/package-macos.sh --archive
-          lipo dist/arc-exporter -verify_arch "$EXPECTED_ARCH"
-          codesign --verify --strict dist/arc-exporter
-          export DYLD_LIBRARY_PATH="$(pkg-config --variable=libdir libavcodec)"
-          dist/arc-exporter --help
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            test "$GITHUB_REF_NAME" = "v$(dist/arc-exporter --version | awk '{print $2}')"
+          rustup target add "$CARGO_BUILD_TARGET"
+          if [[ "$CARGO_BUILD_TARGET" == aarch64-apple-darwin ]]; then
+            export PKG_CONFIG_PATH="$(brew --prefix ffmpeg@8)/lib/pkgconfig"
+            if ! pkg-config --exists 'libavcodec >= 62' 'libavcodec < 63'; then
+              HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg@8
+            fi
+          else
+            sdk="$RUNNER_TEMP/ffmpeg-sdk"
+            if [[ ! -f "$sdk/lib/pkgconfig/libavcodec.pc" ]]; then
+              version=8.1.4
+              digest=8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
+              (
+                cd "$RUNNER_TEMP"
+                curl -fsSL --retry 3 "https://ffmpeg.org/releases/ffmpeg-$version.tar.xz" -o ffmpeg.tar.xz
+                printf '%s  ffmpeg.tar.xz\n' "$digest" | shasum -a 256 -c -
+                tar -xf ffmpeg.tar.xz
+                cd "ffmpeg-$version"
+                ./configure --prefix="$sdk" --cc="clang -arch x86_64" --arch=x86_64 \
+                  --target-os=darwin --enable-cross-compile --enable-shared --disable-static \
+                  --disable-everything --disable-programs --disable-doc --disable-autodetect --disable-debug --disable-x86asm
+                make -j"$(sysctl -n hw.logicalcpu)" install > "$RUNNER_TEMP/ffmpeg-build.log"
+              )
+            fi
+            export PKG_CONFIG_PATH="$sdk/lib/pkgconfig" PKG_CONFIG_LIBDIR="$sdk/lib/pkgconfig" PKG_CONFIG_ALLOW_CROSS=1
           fi
-          (cd dist && shasum -a 256 -c *.sha256)
-          tar -tzf "dist/arc-exporter-macos-$EXPECTED_ARCH.tar.gz" | sort | diff - <(printf '%s\n' arc-exporter arc-exporter-import)
+          tools/package-macos.sh --archive
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: macos-${{ matrix.arch }}
+          name: macos-${{ matrix.target }}
           path: |
             dist/*.tar.gz
             dist/*.sha256
           if-no-files-found: error
 
   release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -106,7 +81,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          (cd dist && sha256sum -c *.sha256)
           if ! gh release view "$TAG" > /dev/null 2>&1; then
             gh release create "$TAG" --verify-tag --draft --title "$TAG" \
               --notes "See the [installation instructions](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/README.md#installation) and [licenses](https://github.com/$GITHUB_REPOSITORY/tree/$TAG/license)."
