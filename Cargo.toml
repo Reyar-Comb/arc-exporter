@@ -1,0 +1,22 @@
+[package]
+name = "arc-exporter"
+version = "0.2.0"
+edition = "2024"
+exclude = ["/assets/", "/dist/", "/target/"]
+license = "GPL-2.0-or-later"
+repository = "https://github.com/YinMo19/arc-exporter"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+ab_glyph = "0.2"
+tempfile = "3"
+ffmpeg-next = { version = "8", default-features = false, features = ["format", "filter", "software-resampling"] }
+rayon = "1.12.0"
+indicatif = "0.18"
+signal-hook = "0.3.18"
+
+[build-dependencies]
+cc = "1"
