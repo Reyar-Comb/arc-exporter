@@ -49,12 +49,11 @@ impl Import {
         // Hand the process to the importer so signals and its exit status reach the caller.
         let error = Command::new(uv()?)
             .args([
+                "tool",
                 "run",
-                "--quiet",
-                "--no-project",
                 "--python",
                 ">=3.10,<3.14",
-                "--with",
+                "--from",
                 "UnityPy==1.25.4",
             ])
             .args(["python", "-I", "-c", include_str!("import.py")])
